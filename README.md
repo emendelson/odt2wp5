@@ -27,7 +27,12 @@ and writes ODF.
 - **Footnotes and endnotes**
 - **Page numbering**
 - **Tables** (fully editable in WordPerfect 6; correct row geometry in WP5.1)
-- **Lists / outline numbering**
+- **Lists / outline numbering**: in WP5.1 numbered paragraphs; in WP6 native multi-level outlines
+  (up to 8 levels, arabic / a / A / i / I, ODT prefix, suffix and start value), bullets, and mixed
+  numbered/bulleted lists, all as real WordPerfect outline definitions with paragraph styles, so
+  Enter, Tab and Shift-Tab renumber correctly. Indents follow the ODT list style. Set
+  `ODT2WP6_NUM=plain` to write numbered items without paragraph styles. `tools/wp6dump.py` and
+  `tools/pk.py` dump WP6 packets and body codes for comparing against WordPerfect-saved files.
 
 Both WP5.1 and WP6 output have been verified by opening the generated files in real
 WordPerfect (DOS and Windows).

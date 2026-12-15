@@ -719,17 +719,40 @@ namespace
 // Read one level's numbering style out of a <text:list-style> node. Returns
 // false if no <text:list-level-style-*> for `level` (1-based) exists.
 bool listLevelStyle(xmlNode *listStyle, int level,
-                    bool &ordered, std::string &fmt, std::string &suffix, std::string &prefix)
+                    bool &ordered, std::string &fmt, std::string &suffix, std::string &prefix,
+                    int *startValue = nullptr, bool *hasSuffix = nullptr, std::string *bulletChar = nullptr,
+                    double *textPos = nullptr)
 {
+	if (startValue) *startValue = 1;
+	if (hasSuffix) *hasSuffix = true;
+	if (textPos) *textPos = -1.0;
 	if (!listStyle) return false;
 	for (xmlNode *lv = listStyle->children; lv; lv = lv->next)
 	{
 		if (lv->type != XML_ELEMENT_NODE) continue;
 		std::string levAttr = getAttr(lv, "text:level");
 		if (!levAttr.empty() && std::atoi(levAttr.c_str()) != level) continue;
+		if (textPos)
+		{
+			// where the item text starts (inches from the page margin): old-style
+			// space-before + min-label-width, or the label-alignment margin-left
+			for (xmlNode *pr = lv->children; pr; pr = pr->next)
+			{
+				if (!isElem(pr, "style:list-level-properties")) continue;
+				std::string sb = getAttr(pr, "text:space-before"), mw = getAttr(pr, "text:min-label-width");
+				if (!sb.empty() || !mw.empty()) *textPos = lengthToInches(sb) + lengthToInches(mw);
+				for (xmlNode *la = pr->children; la; la = la->next)
+					if (isElem(la, "style:list-level-label-alignment"))
+					{
+						std::string ml = getAttr(la, "fo:margin-left");
+						if (!ml.empty()) *textPos = lengthToInches(ml);
+					}
+			}
+		}
 		if (isElem(lv, "text:list-level-style-bullet"))
 		{
 			ordered = false;
+			if (bulletChar) *bulletChar = getAttr(lv, "text:bullet-char");
 			return true;
 		}
 		if (isElem(lv, "text:list-level-style-number"))
@@ -738,8 +761,13 @@ bool listLevelStyle(xmlNode *listStyle, int level,
 			fmt = getAttr(lv, "style:num-format");
 			if (fmt.empty()) fmt = "1";
 			suffix = getAttr(lv, "style:num-suffix");
-			if (suffix.empty()) suffix = ".";
+			if (suffix.empty()) { suffix = "."; if (hasSuffix) *hasSuffix = false; }
 			prefix = getAttr(lv, "style:num-prefix");
+			if (startValue)
+			{
+				std::string sv = getAttr(lv, "text:start-value");
+				if (!sv.empty()) *startValue = std::atoi(sv.c_str());
+			}
 			return true;
 		}
 	}
@@ -762,43 +790,66 @@ void ODTReader::handleList(xmlNode *list, int depth, xmlNode *listStyle, libreve
 
 	bool ordered = true;
 	std::string numFormat = "1", numSuffix = ".", numPrefix;
-	listLevelStyle(listStyle, depth + 1, ordered, numFormat, numSuffix, numPrefix);
+	int numStart = 1;
+	bool numHasSuffix = true;
+	std::string bulletCh;
+	listLevelStyle(listStyle, depth + 1, ordered, numFormat, numSuffix, numPrefix, &numStart, &numHasSuffix, &bulletCh);
 
 	librevenge::RVNGPropertyList lp;
 	lp.insert("librevenge:level", depth + 1);
+	if (depth == 0)
+	{
+		// On the outermost level, hand the generator every level's style at once
+		// (numbered or bulleted), so it can build one WP outline definition.
+		librevenge::RVNGPropertyListVector levels;
+		for (int lvl = 1; lvl <= 8; lvl++)
+		{
+			bool lo = true;
+			std::string lf = "1", ls2 = ".", lp2, bc;
+			double tpos = -1.0;
+			int lstart = 1;
+			bool lhas = true;
+			librevenge::RVNGPropertyList e;
+			e.insert("librevenge:level", lvl);
+			if (listLevelStyle(listStyle, lvl, lo, lf, ls2, lp2, &lstart, &lhas, &bc, &tpos))
+			{
+				if (tpos >= 0) e.insert("odt:text-pos", tpos);
+				if (lo)
+				{
+					e.insert("style:num-format", lf.c_str());
+					e.insert("style:num-suffix", ls2.c_str());
+					if (!lp2.empty()) e.insert("style:num-prefix", lp2.c_str());
+					e.insert("odt:start-value", lstart);
+					e.insert("odt:no-suffix", lhas ? 0 : 1);
+				}
+				else
+				{
+					e.insert("odt:bullet", 1);
+					e.insert("odt:bullet-char", bc.c_str());
+				}
+			}
+			levels.append(e);
+		}
+		lp.insert("librevenge:level-definitions", levels);
+	}
 	if (ordered)
 	{
 		lp.insert("style:num-format", numFormat.c_str());
 		lp.insert("style:num-suffix", numSuffix.c_str());
 		if (!numPrefix.empty()) lp.insert("style:num-prefix", numPrefix.c_str());
+		// Extra properties for the WP6 writer (the WP5 writer ignores them): the
+		// level's start value, and whether the ODT really specifies a suffix (an
+		// absent style:num-suffix means "no suffix", which "." above hides).
+		lp.insert("odt:start-value", numStart);
+		lp.insert("odt:no-suffix", numHasSuffix ? 0 : 1);
 
-		// On the outermost ordered level, hand the generator every level's number
-		// style at once, so it can build a correct WP5 Paragraph Number Definition
-		// (which defines all 8 levels up front). ODT streams levels lazily, but the
-		// whole <text:list-style> is available here.
-		if (depth == 0)
-		{
-			librevenge::RVNGPropertyListVector levels;
-			for (int lvl = 1; lvl <= 8; lvl++)
-			{
-				bool lo = true;
-				std::string lf = "1", ls2 = ".", lp2;
-				librevenge::RVNGPropertyList e;
-				e.insert("librevenge:level", lvl);
-				if (listLevelStyle(listStyle, lvl, lo, lf, ls2, lp2) && lo)
-				{
-					e.insert("style:num-format", lf.c_str());
-					e.insert("style:num-suffix", ls2.c_str());
-					if (!lp2.empty()) e.insert("style:num-prefix", lp2.c_str());
-				}
-				levels.append(e);
-			}
-			lp.insert("librevenge:level-definitions", levels);
-		}
 		iface->openOrderedListLevel(lp);
 	}
 	else
+	{
+		lp.insert("odt:bullet-char", bulletCh.c_str());
 		iface->openUnorderedListLevel(lp);
+	}
 
 	for (xmlNode *it = list->children; it; it = it->next)
 	{
@@ -912,21 +963,28 @@ void ODTReader::handleParagraph(xmlNode *p, librevenge::RVNGTextInterface *iface
 	iface->closeParagraph();
 }
 
+void ODTReader::walkBlocks(xmlNode *parent, librevenge::RVNGTextInterface *iface)
+{
+	for (xmlNode *c = parent->children; c; c = c->next)
+	{
+		if (isElem(c, "text:p") || isElem(c, "text:h"))
+			handleParagraph(c, iface);
+		else if (isElem(c, "table:table"))
+			handleTable(c, iface);
+		else if (isElem(c, "text:list"))
+			handleList(c, 0, nullptr, iface);
+		else if (isElem(c, "text:section"))
+			walkBlocks(c, iface); // sections just group block content
+	}
+}
+
 void ODTReader::walkBody(xmlNode *node, librevenge::RVNGTextInterface *iface)
 {
 	for (xmlNode *n = node; n; n = n->next)
 	{
 		if (isElem(n, "office:text"))
 		{
-			for (xmlNode *c = n->children; c; c = c->next)
-			{
-				if (isElem(c, "text:p") || isElem(c, "text:h"))
-					handleParagraph(c, iface);
-				else if (isElem(c, "table:table"))
-					handleTable(c, iface);
-				else if (isElem(c, "text:list"))
-					handleList(c, 0, nullptr, iface);
-			}
+			walkBlocks(n, iface);
 			return;
 		}
 		if (n->children)

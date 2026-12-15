@@ -27,6 +27,7 @@
 
 #include <librevenge/librevenge.h>
 
+#include <array>
 #include <string>
 #include <utility>
 #include <vector>
@@ -287,10 +288,41 @@ private:
 	bool m_listOrdered[8];                 // numbered vs bulleted per level
 	int m_listCounter[8];                  // running number per level
 	bool m_inListItem;                     // wrapping a numbered item (for closeParagraph)
-	unsigned ensureOutlineStylePacket();   // append the 0x31 packet once; return PID
-	unsigned ensurePnumStylePacket();      // append the Level-1 0x30 style once; return PID
-	void emitListNumber(int level, int number); // emit the [ParaNum]N.[tab] codes
-	void emitStyleCode(unsigned char sub, unsigned pid, bool withHash, unsigned char extraFlags);
+	void emitStyleCode(unsigned char sub, unsigned pid, unsigned short hash, bool withHash,
+	                   unsigned char extraFlags, int levelByte = -1,
+	                   const std::vector<unsigned char> &deletable = std::vector<unsigned char>());
+
+	// Multi-level numbering. Each distinct ODT list-style becomes one outline
+	// definition (a 0x31 packet + an Outline-Define code 0xD3/0x0E in the body).
+	struct OutlineDef
+	{
+		unsigned short hash;
+		unsigned pid;                      // 1-based PID of its 0x31 packet
+		std::string key;                   // numbering signature (for reuse)
+	};
+	std::vector<OutlineDef> m_outlines;
+	std::vector<std::array<unsigned char, 8> > m_outlineMethods;
+	std::vector<std::array<unsigned, 8> > m_outlineChild;
+	std::vector<unsigned char> m_outlineFlags;
+	int m_curOutline;                      // index into m_outlines for the open list (-1 none)
+	unsigned m_levelStylePID[8];           // PIDs of the level 1-8 paragraph styles (0 = not yet)
+	std::string m_listBullet[8];           // UTF-8 bullet char of bulleted levels (fmt 'b')
+	double m_listTextPos[8];               // item-text position per level (inches from margin), <0 = unknown
+	char m_listFmt[8];                     // per-level ODT number format char: 1 a A i I
+	std::string m_listPrefix[8];
+	std::string m_listSuffix[8];
+	int m_listStart[8];                    // per-level start value
+	bool m_styledNumbers;                  // true: wrap items in level paragraph styles (WP outline)
+	int m_itemStyleLevel;                  // level whose style wraps the open item (-1 none)
+	unsigned m_pageLeftMargin;             // left page margin in WPU (for list indent positions)
+	unsigned ensureLevelStyle(int k);      // append the level-(k+1) 0x30 style once; return PID
+	void startList(const librevenge::RVNGPropertyList &propList, int L, char fmt, const std::string &suffix,
+	               const std::string &prefix, int start, const std::string &bullet);
+	void emitOutlineDefine(int idx);
+	void endOutline();
+	void beginOutline(const librevenge::RVNGPropertyList &propList);
+	void emitListIndent(unsigned pos, unsigned prevPos);
+	std::string formatNumber(int level, int number) const;
 
 	WP6Generator(const WP6Generator &) = delete;
 	WP6Generator &operator=(const WP6Generator &) = delete;

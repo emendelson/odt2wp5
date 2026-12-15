@@ -49,6 +49,7 @@ private:
 
 	// Content walking
 	void walkBody(xmlNode *node, librevenge::RVNGTextInterface *iface);
+	void walkBlocks(xmlNode *parent, librevenge::RVNGTextInterface *iface);
 	void handleParagraph(xmlNode *p, librevenge::RVNGTextInterface *iface);
 	void handleInline(xmlNode *node, librevenge::RVNGTextInterface *iface);
 	// emit the paragraphs of a <style:header>/<style:footer> node as a sub-document

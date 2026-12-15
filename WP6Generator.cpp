@@ -308,37 +308,17 @@ const unsigned char WP6_STDPRINT_FONT_LIST[] = { // type 0x22, font list (metric
 	0x14,0x00,0xA1,0x00,0x89,0x00,0x3F,0x00,0x78,0x00,0x78,0x00,0x78,0x00,0x0A,0x00,0x01,0x00,0x06,0x00,0x01,0x00,0x00,0x00,0x00,0x58,0x02,0x78,0x00,0x07,0xFB,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFE,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF
 };
 
-// Outline style packet (type 0x31), copied verbatim from a WP-saved numbered
-// list (NUMLIST.WP6). Defines the per-level numbering methods (level0 arabic,
-// level1 lowercase, level2 lc-roman, …) and format strings ("1." "a." "i." …),
-// identified by outline hash 0x6520. A numbered item's Paragraph-Number-On code
-// (0xD4/0x32) references this hash to get its number.
-const unsigned char WP6_OUTLINE_STYLE_PACKET[] = {
-	0x08,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-	0x23, 0x20,0x65, 0x00,0x01,0x03,0x00,0x01,0x03,0x00,0x01, 0x33,
-	0x00,0x37,0x00,0x3D,0x00,0x43,0x00,0x49,0x00,0x51,0x00,0x59,0x00,0x61,0x00,0x67,0x00,
-	0xAD,0x00,0x00,0x00,0xAD,0x00,0x00,0x00,
-	0x31,0x00,0x2E,0x00,0x00,0x00,  0x61,0x00,0x2E,0x00,0x00,0x00,  0x69,0x00,0x2E,0x00,0x00,0x00,
-	0x28,0x00,0x31,0x00,0x29,0x00,0x00,0x00,  0x28,0x00,0x61,0x00,0x29,0x00,0x00,0x00,
-	0x28,0x00,0x69,0x00,0x29,0x00,0x00,0x00,  0x31,0x00,0x29,0x00,0x00,0x00,  0x61,0x00,0x29,0x00,0x00,0x00
-};
-const unsigned short WP6_OUTLINE_HASH = 0x6520;
+#include "WP6LevelStyles.inc"
 
-// "Level 1" paragraph-numbering style (type 0x30, style type 3 = paragraph style,
-// hash 0xB4B3), copied verbatim from NUMLIST.WP6. Its begin-text is the number
-// generator ([ParaNum On][DispNum]0.[ParaNum Off][LeftIndent]). Each numbered
-// item is wrapped in this style via the Style-group begin/end codes.
-const unsigned char WP6_PNUM_STYLE_PACKET[] = {
-	0x01,0x00,0x00,0x00,0x04,0x00,0x28,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x3B,0x00,0x00,0x00,
-	0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x03,0x1F,0xB3,0xB4,0x24,0x00,0xB4,0x00,0x00,0x00,
-	0xB4,0x00,0x00,0x00,
-	0xD4,0x32,0x0E,0x00,0x03,0x04,0x00,0x20,0x65,0x00,0x01,0x0E,0x00,0xD4,
-	0xDA,0x0C,0x0B,0x00,0x03,0x01,0x00,0x00,0x0B,0x00,0xDA, 0x30,
-	0xDA,0x0D,0x0A,0x00,0x03,0x00,0x00,0x0A,0x00,0xDA, 0x2E,
-	0xD4,0x33,0x0A,0x00,0x03,0x00,0x00,0x0A,0x00,0xD4,
-	0xE0,0x30,0x0C,0x00,0x00,0x00,0x00,0x08,0x07,0x0C,0x00,0xE0
-};
-const unsigned short WP6_PNUM_STYLE_HASH = 0xB4B3;
+inline unsigned short levelStyleHash(int k)
+{
+	static const unsigned short h[8] = { WP6_LEVELSTYLE_L1_HASH, WP6_LEVELSTYLE_L2_HASH,
+	                                     WP6_LEVELSTYLE_L3_HASH, WP6_LEVELSTYLE_L4_HASH,
+	                                     WP6_LEVELSTYLE_L5_HASH, WP6_LEVELSTYLE_L6_HASH,
+	                                     WP6_LEVELSTYLE_L7_HASH, WP6_LEVELSTYLE_L8_HASH };
+	return h[k];
+}
+
 
 // Style group (0xDD) paragraph-style subfunctions.
 const unsigned char WP6_STYLE_PARA_BEGIN_ON1  = 0x04;
@@ -477,7 +457,11 @@ WP6Generator::WP6Generator(const char *outputFileName) :
 	m_outlineStylePID(0),
 	m_pnumStylePID(0),
 	m_listLevel(-1),
-	m_inListItem(false)
+	m_inListItem(false),
+	m_curOutline(-1),
+	m_styledNumbers(true),
+	m_itemStyleLevel(-1),
+	m_pageLeftMargin(1200)
 {
 }
 
@@ -512,7 +496,18 @@ void WP6Generator::startDocument(const librevenge::RVNGPropertyList & /*propList
 	m_pnumStylePID = 0;
 	m_listLevel = -1;
 	m_inListItem = false;
-	for (int i = 0; i < 8; i++) { m_listOrdered[i] = true; m_listCounter[i] = 0; }
+	m_outlines.clear(); m_outlineMethods.clear(); m_outlineChild.clear(); m_outlineFlags.clear();
+	m_curOutline = -1; m_itemStyleLevel = -1;
+	for (int k = 0; k < 8; k++) m_levelStylePID[k] = 0;
+	{
+		const char *mode = std::getenv("ODT2WP6_NUM");   // experiment switch: plain | styled
+		m_styledNumbers = !(mode && std::strcmp(mode, "plain") == 0);
+	}
+	for (int i = 0; i < 8; i++)
+	{
+		m_listOrdered[i] = true; m_listCounter[i] = 0;
+		m_listFmt[i] = '1'; m_listPrefix[i].clear(); m_listSuffix[i] = "."; m_listStart[i] = 1;
+	}
 	m_hasEndnotes = false;
 	m_endnoteStylePID = 0;
 	m_endnoteTextStylePID = 0;
@@ -878,6 +873,7 @@ void WP6Generator::openPageSpan(const librevenge::RVNGPropertyList &propList)
 	// values are WordPerfect Units (1200ths of an inch).
 	if (propList["fo:margin-left"])
 	{
+		m_pageLeftMargin = wpu(propList["fo:margin-left"]->getDouble());
 		std::vector<unsigned char> c; put16(c, wpu(propList["fo:margin-left"]->getDouble()));
 		emitVariableGroup(WP6_TOP_COLUMN_GROUP, WP6_COLUMN_LEFT_MARGIN_SET, c);
 	}
@@ -1090,10 +1086,17 @@ void WP6Generator::closeParagraph()
 	// bracketing the hard return: [Para Style End On][HRt][Para Style End Off].
 	if (m_inListItem)
 	{
-		emitStyleCode(WP6_STYLE_PARA_END_ON, m_pnumStylePID, true, 0x03);
+		const int k = m_itemStyleLevel;
+		if (k < 0) { m_out->push_back(WP6_HARD_EOL); m_inListItem = false; return; }
+		const unsigned spid = ensureLevelStyle(k);
+		const unsigned short shash = levelStyleHash(k);
+		emitStyleCode(WP6_STYLE_PARA_END_ON, spid, shash, true, 0x03);
+		m_out->push_back(0x8C); // Style Separator Mark, as WP writes around the EOL
 		m_out->push_back(WP6_HARD_EOL);
-		emitStyleCode(WP6_STYLE_PARA_END_OFF, m_pnumStylePID, false, 0x03);
+		m_out->push_back(0x8C);
+		emitStyleCode(WP6_STYLE_PARA_END_OFF, spid, shash, false, 0x03);
 		m_inListItem = false;
+		m_itemStyleLevel = -1;
 		return;
 	}
 	// A hard end-of-line terminates the paragraph (libwpd's insertEOL closes the
@@ -1314,105 +1317,412 @@ void WP6Generator::insertLineBreak()
 	m_out->push_back(WP6_HARD_EOL);
 }
 
-// Append the outline-style packet once; return its prefix ID.
-unsigned WP6Generator::ensureOutlineStylePacket()
+// ---- lists / multi-level outline numbering -------------------------------------
+//
+// Modelled on what real WordPerfect for DOS 6.x writes for a numbered outline
+// (see NUMLIST.WP6). Every distinct ODT list-style becomes one *outline definition*:
+//   * a type-0x31 Outline Style packet: 8 numbering methods (arabic, a, A, i, I) and
+//     8 number strings ("1." "a)" "(i)" "C1" ...), identified by a 16-bit hash;
+//   * an Outline Define code (0xD3/0x0E) in the body naming it, followed by a Set
+//     Paragraph Number code (0xD8/0x06) that seeds the counters.
+// Each numbered item then carries:  [Para Num On: outline hash, level] [Display Num
+// level] <cached number text> [Display Num Off] <suffix> [Para Num Off], optionally
+// wrapped (like a WP outline) in the paragraph style of its level (0xDD codes).
+
+namespace
 {
-	if (m_outlineStylePID == 0)
+// A WP character: char code + character set (0 = ASCII, 4 = typographic symbols)
+struct WPChar { unsigned char ch, cs; };
+// Map an ODT bullet character (UTF-8) to WP's: charset-4 bullets or a plain ASCII char.
+std::vector<WPChar> bulletToWP(const std::string &u)
+{
+	unsigned cp = 0x2022;
+	if (!u.empty())
 	{
-		PrefixPacket pkt;
-		pkt.type = 0x31;        // outline style
-		pkt.flags = 0x09;
-		pkt.data.assign(WP6_OUTLINE_STYLE_PACKET,
-		                WP6_OUTLINE_STYLE_PACKET + sizeof(WP6_OUTLINE_STYLE_PACKET));
-		m_packets.push_back(pkt);
-		m_outlineStylePID = (unsigned)m_packets.size();
+		unsigned char c0 = (unsigned char)u[0];
+		if (c0 < 0x80) cp = c0;
+		else if ((c0 & 0xE0) == 0xC0 && u.size() >= 2) cp = ((c0 & 0x1F) << 6) | (u[1] & 0x3F);
+		else if ((c0 & 0xF0) == 0xE0 && u.size() >= 3) cp = ((c0 & 0x0F) << 12) | ((u[1] & 0x3F) << 6) | (u[2] & 0x3F);
 	}
-	return m_outlineStylePID;
+	std::vector<WPChar> r;
+	WPChar w;
+	if (cp >= 0x20 && cp < 0x7F) { w.ch = (unsigned char)cp; w.cs = 0; }
+	else switch (cp)
+	{
+	case 0x25CB: case 0x25E6: case 0x25EF: w.ch = 1; w.cs = 4; break; // hollow bullet
+	case 0x25A0: case 0x25AA: case 0x25FC: case 0x2B1B: w.ch = 2; w.cs = 4; break; // square bullet
+	case 0x25A1: case 0x25AB: case 0x25FB: w.ch = 3; w.cs = 4; break; // hollow square
+	default: w.ch = 0; w.cs = 4; break; // solid bullet (also the fallback)
+	}
+	r.push_back(w);
+	return r;
 }
 
-// Emit the outline number for a list item: Paragraph-Number-On (references the
-// outline hash + level), the displayed number, the "." suffix, Paragraph-Number-
-// Off, then a left-indent tab to the item text. This mirrors the codes WP keeps
-// inside the per-level paragraph style's begin-text.
-void WP6Generator::emitListNumber(int level, int number)
+unsigned char methodForFormat(char fmt)
 {
-	std::vector<unsigned char> on; // [outline hash U16][level U8][flag U8]
-	put16(on, WP6_OUTLINE_HASH);
-	on.push_back((unsigned char)level);
-	on.push_back(0x01);
-	emitVariableGroup(WP6_TOP_CHARACTER_GROUP, WP6_CHAR_PARA_NUMBER_ON, on,
-	                  std::vector<unsigned>(), WP6_FLAG_ENCASED);
-	emitVariableGroup(WP6_TOP_DISPLAY_NUMBER_REF, WP6_DISPNUM_PARA_ON,
-	                  std::vector<unsigned char>(1, 0x00), std::vector<unsigned>(), WP6_FLAG_ENCASED);
+	switch (fmt)
 	{
-		char buf[16]; std::snprintf(buf, sizeof(buf), "%d", number);
-		for (const char *c = buf; *c; ++c) m_out->push_back((unsigned char)*c);
+	case 'a': return 1;
+	case 'A': return 2;
+	case 'i': return 3;
+	case 'I': return 4;
+	default:  return 0; // arabic
 	}
-	emitVariableGroup(WP6_TOP_DISPLAY_NUMBER_REF, WP6_DISPNUM_PARA_OFF,
-	                  std::vector<unsigned char>(), std::vector<unsigned>(), WP6_FLAG_ENCASED);
-	m_out->push_back('.');
-	emitVariableGroup(WP6_TOP_CHARACTER_GROUP, WP6_CHAR_PARA_NUMBER_OFF,
-	                  std::vector<unsigned char>(), std::vector<unsigned>(), WP6_FLAG_ENCASED);
-	// left-indent tab to the text (matches the reference's E0/0x30 with position)
-	std::vector<unsigned char> tab; put16(tab, 0x0708);
-	emitVariableGroup(WP6_TOP_TAB_GROUP, WP6_TAB_LEFT_INDENT_SUB, tab);
 }
 
-// Append the Level-1 paragraph-number style packet once; return its prefix ID.
-unsigned WP6Generator::ensurePnumStylePacket()
+void putWordString(std::vector<unsigned char> &v, const std::string &s)
 {
-	if (m_pnumStylePID == 0)
+	for (size_t i = 0; i < s.size(); i++)
 	{
+		unsigned char c = (unsigned char)s[i];
+		if (c == ' ' && std::getenv("ODT2WP6_SPSTR")) c = 0x80;
+		v.push_back(c < 0x80 || c == 0x80 ? c : '?');
+		v.push_back(0x00);
+	}
+	v.push_back(0x00);
+	v.push_back(0x00);
+}
+
+std::string toRomanString(int n, bool upper)
+{
+	static const int v[] = {1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1};
+	static const char *r[] = {"m", "cm", "d", "cd", "c", "xc", "l", "xl", "x", "ix", "v", "iv", "i"};
+	std::string s;
+	if (n < 1) n = 1;
+	for (int i = 0; i < 13; i++)
+		while (n >= v[i]) { s += r[i]; n -= v[i]; }
+	if (upper)
+		for (size_t i = 0; i < s.size(); i++) s[i] = (char)std::toupper((unsigned char)s[i]);
+	return s;
+}
+
+// Indent (Tab group 0xE0/0x30) the way WP stores it in a list: the target position
+// is deletable data; when it follows an earlier tab stop that stop (+ its tab-type
+// bytes 0xC0 0x21) is repeated twice.
+}
+
+// number text for the item at 'level' with running count 'number' (no prefix/suffix)
+std::string WP6Generator::formatNumber(int level, int number) const
+{
+	char fmt = m_listFmt[level];
+	switch (fmt)
+	{
+	case 'a': return std::string(1, (char)('a' + (number - 1) % 26));
+	case 'A': return std::string(1, (char)('A' + (number - 1) % 26));
+	case 'i': return toRomanString(number, false);
+	case 'I': return toRomanString(number, true);
+	default:
+	{
+		char buf[16];
+		std::snprintf(buf, sizeof(buf), "%d", number);
+		return buf;
+	}
+	}
+}
+
+// Append the level-(k+1) paragraph style packet once; return its 1-based PID.
+unsigned WP6Generator::ensureLevelStyle(int k)
+{
+	if (k < 0 || k > 7)
+		return 0;
+	if (m_levelStylePID[k] == 0)
+	{
+		static const unsigned char *const data[8] = {
+			WP6_LEVELSTYLE_L1_PACKET, WP6_LEVELSTYLE_L2_PACKET,
+			WP6_LEVELSTYLE_L3_PACKET, WP6_LEVELSTYLE_L4_PACKET,
+			WP6_LEVELSTYLE_L5_PACKET, WP6_LEVELSTYLE_L6_PACKET,
+			WP6_LEVELSTYLE_L7_PACKET, WP6_LEVELSTYLE_L8_PACKET };
+		static const size_t len[8] = {
+			sizeof(WP6_LEVELSTYLE_L1_PACKET), sizeof(WP6_LEVELSTYLE_L2_PACKET),
+			sizeof(WP6_LEVELSTYLE_L3_PACKET), sizeof(WP6_LEVELSTYLE_L4_PACKET),
+			sizeof(WP6_LEVELSTYLE_L5_PACKET), sizeof(WP6_LEVELSTYLE_L6_PACKET),
+			sizeof(WP6_LEVELSTYLE_L7_PACKET), sizeof(WP6_LEVELSTYLE_L8_PACKET) };
 		PrefixPacket pkt;
 		pkt.type = WP6_PKT_STYLE_DATA; // 0x30
 		pkt.flags = 0x0B;
-		pkt.data.assign(WP6_PNUM_STYLE_PACKET,
-		                WP6_PNUM_STYLE_PACKET + sizeof(WP6_PNUM_STYLE_PACKET));
+		pkt.data.assign(data[k], data[k] + len[k]);
 		m_packets.push_back(pkt);
-		m_pnumStylePID = (unsigned)m_packets.size();
+		m_levelStylePID[k] = (unsigned)m_packets.size();
 	}
-	return m_pnumStylePID;
+	return m_levelStylePID[k];
 }
 
-// Emit a Style-group code (0xDD) referencing the paragraph-number style by PID.
-// withHash adds the style hash (0xB4B3) as non-deletable content (begin/end "on"
-// codes carry it; the "off" codes are empty).
-void WP6Generator::emitStyleCode(unsigned char sub, unsigned pid, bool withHash, unsigned char extraFlags)
+void WP6Generator::emitOutlineDefine(int idx)
+{
+	// Outline Define (0xD3/0x0E): PIDs = [outline][8 level styles]; non-deletable =
+	// hash, 8 numbering methods, flags; deletable = the same again as the "old" values.
+	{
+		const OutlineDef &def = m_outlines[idx];
+		std::vector<unsigned> pids;
+		pids.push_back(def.pid);
+		for (int i = 0; i < 8; i++) pids.push_back(m_outlineChild[idx][i]);
+		std::vector<unsigned char> c, del;
+		put16(c, def.hash);
+		for (int i = 0; i < 8; i++) c.push_back(m_outlineMethods[idx][i]);
+		c.push_back(m_outlineFlags[idx]);
+		for (int i = 0; i < 8; i++) del.push_back(m_outlineMethods[idx][i]);
+		del.push_back(m_outlineFlags[idx]);
+		put16(del, def.pid);
+		for (int i = 0; i < 8; i++) put16(del, m_outlineChild[idx][i]);
+		emitVariableGroup(WP6_TOP_PARAGRAPH_GROUP, 0x0E, c, pids, 0x00, del);
+	}
+}
+
+// End of a top-level list: WP re-states the outline definition and resets the
+// level-1 counter (Outline Define + a short Set Paragraph Number), so a list that
+// follows starts again from its own start value.
+void WP6Generator::endOutline()
+{
+	if (m_curOutline < 0) return;
+	emitOutlineDefine(m_curOutline);
+	static const unsigned char nd[] = { 0x01, 0x00, 0x00, 0x00 };
+	std::vector<unsigned char> c(nd, nd + 4);
+	std::vector<unsigned char> del;
+	del.push_back(0x08); del.push_back(0x03);
+	for (int i = 0; i < 15; i++) del.push_back(0x00);
+	emitVariableGroup(0xD8, 0x06, c, std::vector<unsigned>(), 0x00, del);
+}
+
+// Start a new top-level list: build (or reuse) the outline definition for the
+// per-level formats now in m_listFmt/Prefix/Suffix, and emit its Outline Define +
+// Set Paragraph Number codes.
+void WP6Generator::beginOutline(const librevenge::RVNGPropertyList & /*propList*/)
+{
+	// signature of this numbering scheme
+	std::string key;
+	unsigned char methods[8];
+	std::vector<unsigned char> strings[8]; // raw wordstrings (char,charset words + 0000)
+	for (int i = 0; i < 8; i++)
+	{
+		methods[i] = methodForFormat(m_listFmt[i]);
+		if (m_listFmt[i] == 'b')
+		{
+			methods[i] = 0;
+			std::vector<WPChar> bc = bulletToWP(m_listBullet[i]);
+			for (size_t j = 0; j < bc.size(); j++) { strings[i].push_back(bc[j].ch); strings[i].push_back(bc[j].cs); }
+			key += "B"; key += m_listBullet[i];
+		}
+		else
+		{
+			std::string ph(1, m_listFmt[i] == 'a' || m_listFmt[i] == 'A' || m_listFmt[i] == 'i' ||
+			                      m_listFmt[i] == 'I' ? m_listFmt[i] : '1');
+			std::string st = m_listPrefix[i] + ph + m_listSuffix[i];
+			for (size_t j = 0; j < st.size(); j++) { strings[i].push_back((unsigned char)st[j]); strings[i].push_back(0); }
+			key += st;
+		}
+		strings[i].push_back(0); strings[i].push_back(0);
+		key += '\x01';
+	}
+	key += m_styledNumbers ? 'S' : 'P';
+
+	int idx = -1;
+	for (size_t i = 0; i < m_outlines.size(); i++)
+		if (m_outlines[i].key == key) { idx = (int)i; break; }
+
+	if (idx < 0)
+	{
+		// hash: 16-bit FNV-1a over the signature (WP's own algorithm is unknown; it only
+		// has to be stable and distinct from the other outlines in the file).
+		unsigned long h = 2166136261UL;
+		for (size_t i = 0; i < key.size(); i++) { h ^= (unsigned char)key[i]; h *= 16777619UL; }
+		unsigned short hash16 = (unsigned short)((h ^ (h >> 16)) & 0xFFFF);
+		if (hash16 == 0 || hash16 == 0xBD32 || hash16 == 0x652B) hash16 ^= 0x5A5A;
+		for (bool clash = true; clash; )
+		{
+			clash = false;
+			for (size_t i = 0; i < m_outlines.size(); i++)
+				if (m_outlines[i].hash == hash16) { hash16 += 0x1F3; clash = true; }
+		}
+
+		// level paragraph styles (levels 1-4 only; 5-8 use the default outline's)
+		unsigned child[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+		if (m_styledNumbers)
+			for (int k = 0; k < 8; k++)
+				child[k] = ensureLevelStyle(k);
+
+		unsigned char flags = m_styledNumbers ? 0x23 : 0x24;
+
+		// name ("ODT-nn"), up to 12 chars
+		char nm[16];
+		std::snprintf(nm, sizeof(nm), "ODT-%u", (unsigned)m_outlines.size() + 1);
+		std::string name(nm);
+
+		PrefixPacket pkt;
+		pkt.type = 0x31;
+		pkt.flags = 0x09;
+		std::vector<unsigned char> &d = pkt.data;
+		put16(d, 8);
+		for (int i = 0; i < 8; i++) put16(d, child[i]);
+		d.push_back(flags);
+		put16(d, hash16);
+		for (int i = 0; i < 8; i++) d.push_back(methods[i]);
+		// pointers: description, 8 number strings (offsets from the packet start)
+		const unsigned nameOff = (unsigned)d.size() + 2 + 16;
+		const unsigned descOff = nameOff + 2 * ((unsigned)name.size() + 1);
+		unsigned off = descOff + 2; // empty description
+		put16(d, descOff);
+		for (int i = 0; i < 8; i++)
+		{
+			put16(d, off);
+			off += (unsigned)strings[i].size();
+		}
+		putWordString(d, name);
+		putWordString(d, std::string()); // description
+		for (int i = 0; i < 8; i++) d.insert(d.end(), strings[i].begin(), strings[i].end());
+		m_packets.push_back(pkt);
+
+		OutlineDef def;
+		def.hash = hash16;
+		def.pid = (unsigned)m_packets.size();
+		def.key = key;
+		m_outlines.push_back(def);
+		idx = (int)m_outlines.size() - 1;
+		// remember per-outline bits needed to re-emit the define
+		m_outlineMethods.resize(m_outlines.size());
+		m_outlineChild.resize(m_outlines.size());
+		m_outlineFlags.resize(m_outlines.size());
+		for (int i = 0; i < 8; i++) { m_outlineMethods[idx][i] = methods[i]; m_outlineChild[idx][i] = child[i]; }
+		m_outlineFlags[idx] = flags;
+	}
+	m_curOutline = idx;
+
+	emitOutlineDefine(idx);
+
+	// Set Paragraph Number (0xD8/0x06): seed all 8 level counters (start value - 1).
+	{
+		std::vector<unsigned char> c;
+		c.push_back(8);   // number of level counts
+		c.push_back(0);   // starting level
+		for (int i = 0; i < 8; i++)
+		{
+			int v = m_listStart[i] - 1;
+			if (v < 0) v = 0;
+			put16(c, (unsigned)v);
+			m_listCounter[i] = v;
+		}
+		emitVariableGroup(0xD8, 0x06, c);
+	}
+}
+
+// Left-indent tab with its target position as deletable data (see above).
+void WP6Generator::emitListIndent(unsigned pos, unsigned prevPos)
+{
+	std::vector<unsigned char> del;
+	put16(del, pos);
+	if (prevPos)
+	{
+		put16(del, prevPos); del.push_back(0xC0); del.push_back(0x21);
+		put16(del, prevPos); del.push_back(0xC0); del.push_back(0x21);
+	}
+	emitVariableGroup(WP6_TOP_TAB_GROUP, WP6_TAB_LEFT_INDENT_SUB,
+	                  std::vector<unsigned char>(), std::vector<unsigned>(), 0x00, del);
+}
+
+// Style-group (0xDD) code for the paragraph style of a numbered item.
+void WP6Generator::emitStyleCode(unsigned char sub, unsigned pid, unsigned short hash, bool withHash,
+                                 unsigned char extraFlags, int levelByte,
+                                 const std::vector<unsigned char> &deletable)
 {
 	std::vector<unsigned char> content;
 	std::vector<unsigned> pids;
 	if (withHash)
 	{
-		put16(content, WP6_PNUM_STYLE_HASH);
-		if (sub == WP6_STYLE_PARA_BEGIN_ON1) content.push_back(0x00); // part1 carries a flag byte
+		put16(content, hash);
+		if (levelByte >= 0) content.push_back((unsigned char)levelByte); // part1: item level
 		pids.push_back(pid);
 	}
-	emitVariableGroup(WP6_TOP_STYLE_GROUP, sub, content, pids, extraFlags);
+	emitVariableGroup(WP6_TOP_STYLE_GROUP, sub, content, pids, extraFlags, deletable);
 }
 
-void WP6Generator::openOrderedListLevel(const librevenge::RVNGPropertyList & /*propList*/)
+// Load the per-level styles of a new top-level list (given up front by the reader as
+// librevenge:level-definitions; otherwise only level L is known) and begin its outline.
+void WP6Generator::startList(const librevenge::RVNGPropertyList &propList, int L, char fmt,
+                             const std::string &suffix, const std::string &prefix, int start,
+                             const std::string &bullet)
 {
-	ensureOutlineStylePacket();
-	ensurePnumStylePacket();
-	if (m_listLevel < 7) m_listLevel++;
-	m_listOrdered[m_listLevel] = true;
-	m_listCounter[m_listLevel] = 0;
+	if (m_curOutline < 0)
+	{
+		for (int i = 0; i < 8; i++)
+		{
+			m_listFmt[i] = '1'; m_listBullet[i].clear(); m_listPrefix[i].clear(); m_listSuffix[i] = "."; m_listStart[i] = 1; m_listTextPos[i] = -1.0;
+		}
+		const librevenge::RVNGPropertyListVector *defs = propList.child("librevenge:level-definitions");
+		if (defs)
+		{
+			for (unsigned long i = 0; i < defs->count() && i < 8; i++)
+			{
+				const librevenge::RVNGPropertyList &e = (*defs)[i];
+				if (e["odt:text-pos"]) m_listTextPos[i] = e["odt:text-pos"]->getDouble();
+				if (e["odt:bullet"])
+				{
+					m_listFmt[i] = 'b';
+					m_listBullet[i] = e["odt:bullet-char"] ? e["odt:bullet-char"]->getStr().cstr() : "";
+					continue;
+				}
+				if (e["style:num-format"])
+				{
+					std::string f = e["style:num-format"]->getStr().cstr();
+					if (!f.empty()) m_listFmt[i] = f[0];
+				}
+				if (e["style:num-suffix"]) m_listSuffix[i] = e["style:num-suffix"]->getStr().cstr();
+				if (e["odt:no-suffix"] && e["odt:no-suffix"]->getInt() != 0) m_listSuffix[i].clear();
+				if (e["style:num-prefix"]) m_listPrefix[i] = e["style:num-prefix"]->getStr().cstr();
+				if (e["odt:start-value"]) m_listStart[i] = e["odt:start-value"]->getInt();
+			}
+		}
+		else
+		{
+			// no table of levels (an ordered list nested inside a bulleted one)
+			m_listFmt[L] = bullet.empty() ? fmt : 'b'; m_listBullet[L] = bullet; m_listSuffix[L] = suffix; m_listPrefix[L] = prefix; m_listStart[L] = start;
+		}
+		beginOutline(propList);
+	}
 }
 
-void WP6Generator::openUnorderedListLevel(const librevenge::RVNGPropertyList & /*propList*/)
+void WP6Generator::openOrderedListLevel(const librevenge::RVNGPropertyList &propList)
+{
+	char fmt = '1';
+	if (propList["style:num-format"])
+	{
+		std::string f = propList["style:num-format"]->getStr().cstr();
+		if (!f.empty()) fmt = f[0];
+	}
+	std::string suffix = ".";
+	if (propList["style:num-suffix"]) suffix = propList["style:num-suffix"]->getStr().cstr();
+	if (propList["odt:no-suffix"] && propList["odt:no-suffix"]->getInt() != 0) suffix.clear();
+	std::string prefix = propList["style:num-prefix"] ? propList["style:num-prefix"]->getStr().cstr() : "";
+	int start = propList["odt:start-value"] ? propList["odt:start-value"]->getInt() : 1;
+
+	if (m_listLevel < 7) m_listLevel++;
+	const int L = m_listLevel;
+	m_listOrdered[L] = true;
+
+	startList(propList, L, fmt, suffix, prefix, start, std::string());
+	// this (sub)list starts counting at its level's start value
+	m_listCounter[L] = (m_listStart[L] > 0 ? m_listStart[L] : 1) - 1;
+}
+
+void WP6Generator::openUnorderedListLevel(const librevenge::RVNGPropertyList &propList)
 {
 	if (m_listLevel < 7) m_listLevel++;
-	m_listOrdered[m_listLevel] = false;
+	const int L = m_listLevel;
+	m_listOrdered[L] = false;
+	std::string bullet = propList["odt:bullet-char"] ? propList["odt:bullet-char"]->getStr().cstr() : "";
+	if (bullet.empty()) bullet = "\xE2\x80\xA2";
+	startList(propList, L, 'b', ".", "", 1, bullet);
+	m_listCounter[L] = 0;
 }
 
 void WP6Generator::closeOrderedListLevel()
 {
 	if (m_listLevel >= 0) m_listLevel--;
+	if (m_listLevel < 0) { endOutline(); m_curOutline = -1; }
 }
 
 void WP6Generator::closeUnorderedListLevel()
 {
 	if (m_listLevel >= 0) m_listLevel--;
+	if (m_listLevel < 0) { endOutline(); m_curOutline = -1; }
 }
 
 void WP6Generator::openListElement(const librevenge::RVNGPropertyList & /*propList*/)
@@ -1420,25 +1730,97 @@ void WP6Generator::openListElement(const librevenge::RVNGPropertyList & /*propLi
 	ensureInitialCodes();
 	if (m_listLevel < 0)
 		return;
-	if (m_listOrdered[m_listLevel])
+	const int L = m_listLevel;
+	if (!m_listOrdered[L] && m_curOutline < 0)
 	{
-		m_listCounter[m_listLevel]++;
-		// Wrap the item in the paragraph-number style: begin-part1 (paragraph-level)
-		// + begin-part2 (the inline number), then the item text follows.
-		unsigned pid = m_pnumStylePID;
-		emitStyleCode(WP6_STYLE_PARA_BEGIN_ON1,  pid, true,  0x02);
-		emitStyleCode(WP6_STYLE_PARA_BEGIN_OFF1, pid, false, 0x03);
-		emitStyleCode(WP6_STYLE_PARA_BEGIN_ON2,  pid, true,  0x02);
-		emitListNumber(m_listLevel, m_listCounter[m_listLevel]);
-		emitStyleCode(WP6_STYLE_PARA_BEGIN_OFF2, pid, false, 0x03);
-		m_inListItem = true;
-	}
-	else
-	{
-		// bulleted: a bullet + tab (numbering subsystem not used for bullets yet)
+		// bulleted without an outline (should not happen): a bullet + tab
 		insertText(librevenge::RVNGString("\xE2\x80\xA2"));
 		emitVariableGroup(WP6_TOP_TAB_GROUP, WP6_TAB_LEFT_INDENT_SUB,
 		                  std::vector<unsigned char>(2, 0x00));
+		return;
+	}
+	if (m_curOutline < 0)
+		return;
+
+	// counters as they stand BEFORE this item (WP's deletable cache), then count it
+	std::vector<unsigned char> counters;
+	for (int i = 0; i < 8; i++) put16(counters, (unsigned)(m_listCounter[i] < 0 ? 0 : m_listCounter[i]));
+	m_listCounter[L]++;
+	// counting an item restarts every deeper level (as WP does)
+	for (int i = L + 1; i < 8; i++)
+		m_listCounter[i] = (m_listStart[i] > 0 ? m_listStart[i] : 1) - 1;
+
+	const unsigned short ohash = m_outlines[m_curOutline].hash;
+	const bool styled = m_styledNumbers && L < 8;
+	unsigned spid = 0;
+	unsigned short shash = 0;
+	if (styled)
+	{
+		spid = ensureLevelStyle(L);
+		shash = levelStyleHash(L);
+		emitStyleCode(WP6_STYLE_PARA_BEGIN_ON1,  spid, shash, true,  0x02, L, counters);
+		emitStyleCode(WP6_STYLE_PARA_BEGIN_OFF1, spid, shash, false, 0x03);
+		emitStyleCode(WP6_STYLE_PARA_BEGIN_ON2,  spid, shash, true,  0x02);
+	}
+
+	// positions: item text of level k starts at tp(k) (from the ODT list style when
+	// known, else 0.5" steps); the number of level L sits at its parent's text position.
+	const unsigned M = m_pageLeftMargin;
+	unsigned tp[9];
+	for (int k = 0; k <= 8; k++)
+	{
+		unsigned def = M + 600 * (k + 1);
+		unsigned v = (k < 8 && m_listTextPos[k] > 0) ? M + (unsigned)(m_listTextPos[k] * 1200.0 + 0.5) : def;
+		if (k > 0 && v <= tp[k - 1]) v = tp[k - 1] + 360; // keep stops increasing
+		tp[k] = v;
+	}
+	for (int k = 1; k <= L; k++)
+		emitListIndent(tp[k - 1], k == 1 ? 0 : tp[k - 2]);
+
+	// [Para Num On] hash, level, flag (1 = in a paragraph style; plain form carries counters)
+	{
+		std::vector<unsigned char> on;
+		put16(on, ohash);
+		on.push_back((unsigned char)L);
+		on.push_back(styled ? 0x01 : 0x00);
+		emitVariableGroup(WP6_TOP_CHARACTER_GROUP, WP6_CHAR_PARA_NUMBER_ON, on,
+		                  std::vector<unsigned>(), WP6_FLAG_ENCASED,
+		                  styled ? std::vector<unsigned char>() : counters);
+	}
+	if (m_listFmt[L] == 'b')
+	{
+		// bullet: the level's bullet character(s) sit directly inside the Para Num codes
+		std::vector<WPChar> bc = bulletToWP(m_listBullet[L]);
+		for (size_t i = 0; i < bc.size(); i++)
+		{
+			if (bc[i].cs == 0) m_out->push_back(bc[i].ch);
+			else { m_out->push_back(0xF0); m_out->push_back(bc[i].ch); m_out->push_back(bc[i].cs); m_out->push_back(0xF0); }
+		}
+	}
+	else {
+	for (size_t i = 0; i < m_listPrefix[L].size(); i++)
+		m_out->push_back(m_listPrefix[L][i]==' ' ? 0x80 : (unsigned char)m_listPrefix[L][i]);
+	emitVariableGroup(WP6_TOP_DISPLAY_NUMBER_REF, WP6_DISPNUM_PARA_ON,
+	                  std::vector<unsigned char>(1, (unsigned char)L), std::vector<unsigned>(), WP6_FLAG_ENCASED);
+	{
+		std::string num = formatNumber(L, m_listCounter[L]);
+		for (size_t i = 0; i < num.size(); i++) m_out->push_back((unsigned char)num[i]);
+	}
+	emitVariableGroup(WP6_TOP_DISPLAY_NUMBER_REF, WP6_DISPNUM_PARA_OFF,
+	                  std::vector<unsigned char>(), std::vector<unsigned>(), WP6_FLAG_ENCASED);
+	for (size_t i = 0; i < m_listSuffix[L].size(); i++)
+		m_out->push_back(m_listSuffix[L][i]==' ' ? 0x80 : (unsigned char)m_listSuffix[L][i]);
+	}
+	emitVariableGroup(WP6_TOP_CHARACTER_GROUP, WP6_CHAR_PARA_NUMBER_OFF,
+	                  std::vector<unsigned char>(), std::vector<unsigned>(), WP6_FLAG_ENCASED);
+	// indent to the item text
+	emitListIndent(tp[L], L == 0 ? 0 : tp[L - 1]);
+
+	if (styled)
+	{
+		emitStyleCode(WP6_STYLE_PARA_BEGIN_OFF2, spid, shash, false, 0x03);
+		m_itemStyleLevel = L;
+		m_inListItem = true;
 	}
 }
 
